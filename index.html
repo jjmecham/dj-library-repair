@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Music Super DeDuper</title>
+  <style>
+    * {
+      scrollbar-width: none;
+    }
+    *::-webkit-scrollbar {
+      display: none;
+    }
+    body {
+      background-color: #121417;
+      width: 100%;
+      margin: 0 auto;
+      padding: 16px;
+      color: #FFFFFF;
+      font-family: Arial, sans-serif;
+      box-sizing: border-box;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    #left-column {
+      background-color: #1C232B;
+      border-radius: 8px 0 0 8px;
+      padding:15px;
+    }
+    #right-column {
+      background-color: #1C232B;
+      border-radius: 0 8px 8px 0;
+      padding:15px;
+    }
+    section {
+      display: flex;
+      flex: 1;
+      gap: 16px;
+    }
+    #left-column {
+      width: 240px;
+      border-radius: 8px 0 0 8px;
+    }
+    #left-column button {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      background-color: #2A313A;
+      border: 2px solid #0B0F14;
+      border-radius: 8px;
+      padding: 15px;
+      margin-bottom: 16px;
+      font: bold 1.1rem Arial, sans-serif;
+      text-align: center;
+      overflow-wrap: anywhere;
+      cursor: pointer;
+      transition: background-color 0.2s ease;
+    }
+    #left-column button:hover {
+      background-color: #3D4852;
+    }
+    #left-column button:active {
+      filter: brightness(50%);
+    }
+    #left-column button:focus-visible {
+      outline: 2px solid #FFFFFF;
+      outline-offset: 2px;
+    }
+    #left-column .color-0 { color: #00E5FF; }
+    #left-column .color-1 { color: #39FF14; }
+    #left-column .color-2 { color: #FFD400; }
+    #left-column .color-3 { color: #FF7A00; }
+    #left-column .color-4 { color: #FF2ED1; }
+    #menu-viewport {
+      position: relative;
+      height: 360px;
+      max-height: 50vh;
+      overflow: hidden;
+    }
+    .menu-page {
+      position: absolute;
+      inset: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+    }
+    .menu-page.enter-forward { animation: menu-enter-forward 350ms ease both; }
+    .menu-page.exit-forward { animation: menu-exit-forward 350ms ease both; }
+    .menu-page.enter-back { animation: menu-enter-back 350ms ease both; }
+    .menu-page.exit-back { animation: menu-exit-back 350ms ease both; }
+    @keyframes menu-enter-forward {
+      from { transform: translateY(100%); }
+      to { transform: translateY(0); }
+    }
+    @keyframes menu-exit-forward {
+      from { transform: translateY(0); }
+      to { transform: translateY(-100%); }
+    }
+    @keyframes menu-enter-back {
+      from { transform: translateY(-100%); }
+      to { transform: translateY(0); }
+    }
+    @keyframes menu-exit-back {
+      from { transform: translateY(0); }
+      to { transform: translateY(100%); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .menu-page.enter-forward, .menu-page.exit-forward,
+      .menu-page.enter-back, .menu-page.exit-back {
+        animation: none;
+      }
+    }
+    #left-column #confirm-button {
+      margin-top: 32px;
+      font-size: 26px;
+      color: #FFFFFF;
+    }
+    #left-column #text-form button {
+      color: #39FF14;
+    }
+    #left-column #cancel-button {
+      color: #FF5252;
+    }
+    #left-column #start-over-button {
+      color: #FFD400;
+    }
+    #left-column #confirm-button:disabled {
+      color: #7C8794;
+      background-color: #2A313A;
+      cursor: not-allowed;
+    }
+    #left-column button:disabled {
+      color: #7C8794;
+      background-color: #2A313A;
+      cursor: not-allowed;
+    }
+    #left-column #cancel-button:disabled {
+      color: #7C8794;
+    }
+    #left-column #start-over-button:disabled {
+      color: #7C8794;
+    }
+    .menu-item {
+      position: relative;
+    }
+    .menu-item::after {
+      content: "• " attr(data-tip);
+      display: none;
+      position: absolute;
+      z-index: 2;
+      top: 0;
+      left: calc(100% + 8px);
+      width: 220px;
+      padding: 10px;
+      border: 1px solid #5B6875;
+      border-radius: 6px;
+      background: #121417;
+      color: #E8EFF4;
+      font-size: 0.9rem;
+    }
+    .menu-item:hover::after,
+    .menu-item:focus-within::after {
+      display: block;
+    }
+    #menu-viewport .menu-item::after {
+      display: none;
+    }
+    #menu-tooltip {
+      position: fixed;
+      z-index: 20;
+      width: 220px;
+      box-sizing: border-box;
+      padding: 10px;
+      border: 1px solid #5B6875;
+      border-radius: 6px;
+      background: #121417;
+      color: #E8EFF4;
+      font-size: 0.9rem;
+      pointer-events: none;
+    }
+    #right-column {
+      flex: 1;
+      min-width: 0;
+      border-radius: 0 8px 8px 0;
+
+    }
+    .output-header {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      padding-bottom: 8px;
+      background: #1C232B;
+    }
+    #folder-paths {
+      width: fit-content;
+      max-width: 100%;
+      margin: 0 auto;
+      font: 0.95rem/1.6 monospace;
+      overflow-wrap: anywhere;
+    }
+    .import-path { color: #00E5FF; }
+    .collection-path { color: #39FF14; }
+    .samples-path { color: #FFD400; }
+    .run-summary {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 2px 14px;
+      max-width: 100%;
+      margin: 8px auto;
+      padding: 8px 10px;
+      border: 1px solid #5B6875;
+      border-radius: 6px;
+      background: #121417;
+      font: 0.82rem/1.3 monospace;
+    }
+    .run-summary[hidden] { display: none; }
+    .run-summary-title {
+      grid-column: 1 / -1;
+      color: #FFFFFF;
+      font-weight: bold;
+    }
+    .summary-import { color: #00E5FF; }
+    .summary-collection, .summary-winner, .summary-high { color: #39FF14; }
+    .summary-samples, .summary-duplicate, .summary-possible { color: #FFD400; }
+    .summary-replacement, .summary-error { color: #FF5252; }
+    .summary-repair { color: #00E5FF; }
+    .summary-status { color: #FF7A00; }
+    .title-frame {
+      max-width: 520px;
+      margin: 0 auto 16px;
+    }
+    .title-frame-edge {
+      display: block;
+      overflow: hidden;
+      white-space: nowrap;
+      font: bold 16px/1 monospace;
+      background: repeating-linear-gradient(
+        to right, #39FF14 0 1ch, #00E5FF 1ch 2ch
+      );
+      background-clip: text;
+      -webkit-background-clip: text;
+      color: transparent;
+    }
+    #output-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 0;
+      color: #FFF;
+      font-family: monospace;
+      text-align: center;
+    }
+    #output {
+      max-height: 65vh;
+      overflow: auto;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font: 0.9rem/1.4 monospace;
+      scrollbar-width: thin;
+      scrollbar-color: #5B6875 #1C232B;
+    }
+    #output::-webkit-scrollbar {
+      display: block;
+      width: 8px;
+      height: 8px;
+    }
+    #output::-webkit-scrollbar-thumb {
+      border-radius: 4px;
+      background: #5B6875;
+    }
+    #output::-webkit-scrollbar-track {
+      background: #1C232B;
+    }
+    #prompt-text {
+      color: #FFD400;
+      white-space: pre-wrap;
+    }
+    #text-response {
+      box-sizing: border-box;
+      width: 100%;
+      padding: 8px;
+      margin-bottom: 8px;
+    }
+    #text-form .menu-item::after {
+      left: auto;
+      right: 0;
+      top: 100%;
+    }
+
+    footer {
+      background-color: #1C232B;
+      padding: 15px;
+    }
+    footer a {
+      color: #00E5FF;
+      margin-right: 16px;
+    }
+    #pallet {
+      display: flex;
+      gap: 16px;
+    }   
+    @media (max-width: 600px) {
+      section {
+        flex-direction: column;
+      }
+      #left-column {
+        width: auto;
+      }
+      .menu-item::after {
+        left: auto;
+        right: 0;
+        top: 100%;
+      }
+    }
+
+/*
+Dark Metallic Base
+──────────────────
+#0B0F14  Jet Black
+#121417  Gunmetal Black
+#1C232B  Dark Titanium
+#2A313A  Brushed Steel
+#3D4852  Metallic Graphite
+#5B6875  Satin Steel
+
+Neon Accents
+────────────
+#00E5FF  Neon Cyan
+#00B8FF  Electric Blue
+#2196FF  Laser Blue
+#39FF14  Neon Green
+#A855F7  Electric Purple
+#FF2ED1  Neon Magenta
+#FF7A00  Laser Orange
+#FFD400  Neon Gold
+
+Text
+────
+#FFFFFF  Bright White
+#E8EFF4  Primary Text
+#B0BCC7  Secondary Text
+#7C8794  Muted Text
+
+Status Colors
+─────────────
+#39FF14  Success
+#FFD400  Warning
+#FF5252  Error
+#00E5FF  Information
+*/
+</style>
+</head>
+<body>
+<section>
+    <div id="left-column">
+        <div id="menu-choices">
+          <div id="menu-viewport">
+            <div class="menu-page" tabindex="0" aria-label="Menu options">
+              <div class="menu-item" data-tip="Scan IMPORT and COLLECTION together, then preview samples before moving them to SAMPLES."><button class="color-0" type="button" disabled>REMOVE SAMPLES</button></div>
+              <div class="menu-item" data-tip="Preview music processing before applying changes."><button class="color-0" type="button" disabled>PROCESS MUSIC</button></div>
+              <div class="menu-item" data-tip="Stop the application."><button class="color-0" type="button" disabled>QUIT</button></div>
+            </div>
+          </div>
+        </div>
+        <form id="text-form" hidden>
+          <label for="text-response">Your response</label>
+          <input id="text-response" type="text" autocomplete="off">
+          <div class="menu-item" data-tip="Send the entered search or response."><button type="submit">Submit</button></div>
+        </form>
+        <div class="menu-item" data-tip="Approve the selected action when confirmation is required."><button type="button" id="confirm-button" disabled>CONFIRM</button></div>
+        <div class="menu-item" data-tip="Cancel the current prompt or request a safe stop of the current operation."><button type="button" id="cancel-button" disabled>CANCEL</button></div>
+        <div class="menu-item" data-tip="Return to the startup folder prompts and open a fresh session. Available from the main menu."><button type="button" id="start-over-button" disabled>START OVER</button></div>
+    </div>
+    <div id="right-column">
+      <header class="output-header">
+        <div class="title-frame">
+          <span class="title-frame-edge" aria-hidden="true">********************************************************************************</span>
+          <h1 id="output-title"><span class="title-side-green" aria-hidden="true">*</span> [ Music Super DeDuper ] <span class="title-side-blue" aria-hidden="true">*</span></h1>
+          <span class="title-frame-edge" aria-hidden="true">********************************************************************************</span>
+        </div>
+        <div id="folder-paths" hidden>
+          <div class="import-path"><strong>Import (source):</strong> <span data-folder="import"></span></div>
+          <div class="collection-path"><strong>Collection (destination):</strong> <span data-folder="collection"></span></div>
+          <div class="samples-path"><strong>Samples (destination):</strong> <span data-folder="samples"></span></div>
+          <div class="samples-path"><strong>Duplicates (archive):</strong> <span data-folder="duplicates"></span></div>
+        </div>
+        <div id="run-summary-top" class="run-summary" hidden aria-live="polite"></div>
+      </header>
+        <pre id="output" tabindex="0" aria-label="Application output" aria-live="polite">Start the browser launcher to connect to the application.</pre>
+        <div id="run-summary-bottom" class="run-summary" hidden aria-live="polite"></div>
+        <div id="prompt-text"></div>
+    </div>
+
+</section>
+
+<footer>
+    <a href="docs/README.md" target="_blank" rel="noopener">README</a>
+    <a href="docs/Music_Problem_Statement.md" target="_blank" rel="noopener">Music Problem Statement</a>
+</footer>
+<div id="menu-tooltip" role="tooltip" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
