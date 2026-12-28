@@ -1,47 +1,87 @@
-$root = "C:\Users\Jeremy\Music"
+[CmdletBinding(SupportsShouldProcess)]
+param(
+    [string]$Root = "C:\Users\Jeremy\Music",
+    [string[]]$JunkFiles = @("desktop.ini", "thumbs.db")
+)
+
+function Get-DirectoryEntries {
+    param([string]$LiteralPath)
+
+    try {
+        @(Get-ChildItem -LiteralPath $LiteralPath -Force -ErrorAction Stop)
+    }
+    catch {
+        Write-Warning "Access denied or unreadable: $LiteralPath"
+        $null
+    }
+}
+
+function Test-IsGhostFolder {
+    param([object[]]$Entries)
+
+    if ($null -eq $Entries -or $Entries.Count -eq 0) {
+        return $false
+    }
+
+    $visible = @($Entries | Where-Object {
+        -not ($_.Attributes -band [System.IO.FileAttributes]::Hidden) -and
+        -not ($_.Attributes -band [System.IO.FileAttributes]::System)
+    })
+
+    return ($visible.Count -eq 0)
+}
+
+function Clear-JunkAttributes {
+    param([System.IO.FileSystemInfo]$Item)
+
+    $mask = (-bnot ([System.IO.FileAttributes]::Hidden -bor [System.IO.FileAttributes]::System))
+    $newAttrs = $Item.Attributes -band $mask
+    if ($newAttrs -ne $Item.Attributes) {
+        $Item.Attributes = $newAttrs
+    }
+}
 
 function Show-GhostFolders {
-    Write-Host "`n=== Ghost Folders (Appear Empty but Contain Hidden/System Files) ===`n"
-    Get-ChildItem -Directory -Recurse $root |
-    Where-Object {
-        (Get-ChildItem $_.FullName -ErrorAction SilentlyContinue | Measure-Object).Count -eq 0 -and
-        (Get-ChildItem $_.FullName -Force -ErrorAction SilentlyContinue | Measure-Object).Count -gt 0
-    } |
-    Select-Object FullName
+    Write-Host "`n=== Ghost Folders (Appear Empty but Contain Hidden/System Items) ===`n"
+
+    Get-ChildItem -LiteralPath $Root -Directory -Recurse -ErrorAction SilentlyContinue |
+        Where-Object {
+            $entries = Get-DirectoryEntries -LiteralPath $_.FullName
+            $null -ne $entries -and (Test-IsGhostFolder -Entries $entries)
+        } |
+        Select-Object -ExpandProperty FullName
 }
 
 function Fix-GhostFolders {
     Write-Host "`n=== Fixing Ghost Folders ===`n"
 
-    $ghosts = Get-ChildItem -Directory -Recurse $root |
-    Where-Object {
-        (Get-ChildItem $_.FullName -ErrorAction SilentlyContinue | Measure-Object).Count -eq 0 -and
-        (Get-ChildItem $_.FullName -Force -ErrorAction SilentlyContinue | Measure-Object).Count -gt 0
-    }
+    $candidates = Get-ChildItem -LiteralPath $Root -Directory -Recurse -ErrorAction SilentlyContinue |
+        Sort-Object { $_.FullName.Length } -Descending
 
-    foreach ($folder in $ghosts) {
+    foreach ($folder in $candidates) {
+        $entries = Get-DirectoryEntries -LiteralPath $folder.FullName
+        if ($null -eq $entries) { continue }
+
+        if (-not (Test-IsGhostFolder -Entries $entries)) { continue }
+
         Write-Host "Processing: $($folder.FullName)"
 
-        # Reveal hidden/system files by removing attributes
-        Get-ChildItem $folder.FullName -Force -ErrorAction SilentlyContinue |
-        ForEach-Object {
-            attrib -h -s $_.FullName
-        }
-
-        # Remove common junk files
-        $junk = @("desktop.ini", "thumbs.db")
-        foreach ($j in $junk) {
-            $junkPath = Join-Path $folder.FullName $j
-            if (Test-Path $junkPath) {
-                Write-Host "Removing junk file: $junkPath"
-                Remove-Item $junkPath -Force
+        # Only clear Hidden/System on targeted junk files (preserves legitimate hidden files)
+        foreach ($entry in $entries) {
+            if (-not $entry.PSIsContainer -and ($JunkFiles -contains $entry.Name)) {
+                if ($PSCmdlet.ShouldProcess($entry.FullName, "Clear Hidden/System attributes and remove junk file")) {
+                    Clear-JunkAttributes -Item $entry
+                    Remove-Item -LiteralPath $entry.FullName -Force
+                }
             }
         }
 
-        # If folder is now empty, delete it
-        if ((Get-ChildItem $folder.FullName -Force -ErrorAction SilentlyContinue | Measure-Object).Count -eq 0) {
-            Write-Host "Deleting empty folder: $($folder.FullName)"
-            Remove-Item $folder.FullName -Force
+        # Re-check contents before removing the folder
+        $remaining = Get-DirectoryEntries -LiteralPath $folder.FullName
+        if ($null -ne $remaining -and $remaining.Count -eq 0) {
+            if ($PSCmdlet.ShouldProcess($folder.FullName, "Delete now-empty folder")) {
+                Remove-Item -LiteralPath $folder.FullName -Force
+            }
         }
     }
 
@@ -50,24 +90,30 @@ function Fix-GhostFolders {
 
 function Show-EmptyFolders {
     Write-Host "`n=== Truly Empty Folders (Safe to Delete) ===`n"
-    Get-ChildItem -Directory -Recurse $root |
-    Where-Object {
-        (Get-ChildItem $_.FullName -Force -ErrorAction SilentlyContinue | Measure-Object).Count -eq 0
-    } |
-    Select-Object FullName
+
+    Get-ChildItem -LiteralPath $Root -Directory -Recurse -ErrorAction SilentlyContinue |
+        Where-Object {
+            $entries = Get-DirectoryEntries -LiteralPath $_.FullName
+            $null -ne $entries -and $entries.Count -eq 0
+        } |
+        Select-Object -ExpandProperty FullName
 }
 
 function Delete-EmptyFolders {
     Write-Host "`n=== Deleting Truly Empty Folders ===`n"
-    Get-ChildItem -Directory -Recurse $root |
-    Sort-Object FullName -Descending |
-    Where-Object {
-        (Get-ChildItem $_.FullName -Force -ErrorAction SilentlyContinue | Measure-Object).Count -eq 0
-    } |
-    ForEach-Object {
-        Write-Host "Deleting: $($_.FullName)"
-        Remove-Item $_.FullName -Force
-    }
+
+    Get-ChildItem -LiteralPath $Root -Directory -Recurse -ErrorAction SilentlyContinue |
+        Sort-Object { $_.FullName.Length } -Descending |
+        Where-Object {
+            $entries = Get-DirectoryEntries -LiteralPath $_.FullName
+            $null -ne $entries -and $entries.Count -eq 0
+        } |
+        ForEach-Object {
+            if ($PSCmdlet.ShouldProcess($_.FullName, "Delete empty folder")) {
+                Remove-Item -LiteralPath $_.FullName -Force
+            }
+        }
+
     Write-Host "`nDone.`n"
 }
 
@@ -88,7 +134,7 @@ while ($true) {
         "2" { Fix-GhostFolders }
         "3" { Show-EmptyFolders }
         "4" { Delete-EmptyFolders }
-        "5" { break }
+        "5" { return }
         default { Write-Host "Invalid selection. Try again." }
     }
 }
